@@ -1200,6 +1200,19 @@ def render_chat_page(
 ) -> None:
     st.title("📊 ShiruGPT")
     st.caption("SHIRUCAFEデータの分析・課題発見の相談AI")
+    st.markdown("""
+<style>
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] :is(h1, h2, h3) {
+    font-weight: 600;
+    line-height: 1.5;
+    margin-top: 1rem;
+    margin-bottom: .5rem;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1 { font-size: 1.5rem; }
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2 { font-size: 1.3125rem; }
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3 { font-size: 1.125rem; }
+</style>
+""", unsafe_allow_html=True)
 
     leak = credentials_leak_warning(settings)
     if leak:
