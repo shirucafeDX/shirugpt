@@ -29,6 +29,7 @@ export default function ({ data, parentElement }) {
   `;
   wrapper.append(button, tooltip);
   parentElement.replaceChildren(style, wrapper, status);
+  let resetTimer;
   button.addEventListener('click', async () => {
     const text = String(data?.text ?? '');
     button.disabled = true;
@@ -51,6 +52,11 @@ export default function ({ data, parentElement }) {
       }
       button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
       button.setAttribute('aria-label', 'コピーしました');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        button.innerHTML = icon;
+        button.setAttribute('aria-label', '回答をコピー');
+      }, 1000);
     } catch {
       status.textContent = 'コピーできませんでした。ブラウザーの権限をご確認ください。';
     } finally {
