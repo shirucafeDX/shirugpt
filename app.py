@@ -582,114 +582,46 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
         shown.add(plan.signature)
 
     # 回答に使った結果と途中結果を、必要なときだけ確認できるようにする。
-    with st.expander("データ・実行詳細"):
+    with st.expander("データ・実行詳細", expanded=True):
         if message.get("turn_id"):
             st.caption(f"ターンID: {message['turn_id']}")
-        if message.get("elapsed_seconds") is not None:
-            st.caption(f"処理時間（確認待ちを含む）: {message['elapsed_seconds']:.2f} 秒")
-        if events:
-            rows = []
-            for event in events:
-                if event.get('event') == 'analytics_message':
-                    continue
-                rows.append({"処理": event.get("tool") or event.get("event"),
-                             "開始日時": event.get("started_at"), "秒": event.get("seconds"), "状態": event.get("status", ""), "エラー": event.get("error", False),
-                             "最初のイベントまで（秒）": event.get("first_event_seconds"),
-                             "本文・引数の受信開始まで（秒）": event.get("first_content_seconds"),
-                             "受信イベント数": event.get("stream_events"), "受信文字数": event.get("received_chars"),
-                             "最終受信イベント": event.get("last_event_type"), "ツール送信照合": event.get("wire_results_verified"),
-                             "入力トークン": event.get("input_tokens"), "出力トークン": event.get("output_tokens"),
-                             "思考トークン": event.get("thinking_tokens"), "キャッシュ入力": event.get("cached_input_tokens")})
-            st.dataframe(pd.DataFrame(rows), hide_index=True)
-            st.caption("AI呼び出し時間は通信・再試行待機を含みます。再試行待機の行はAI呼び出し時間の内数です。空欄は未取得です。モデル内部の思考時間は取得できません。")
-        if analytics_messages:
-            st.caption('管理型分析APIの内部トークン量・AI費用は未取得です。0を意味しません。')
-            with st.expander('送信先・API呼び出し（実測）'):
-                for call in (e for e in events if e.get('event') == 'analytics_call'):
-                    labels = {'started_at': '開始日時', 'conversation': 'API会話ID', 'agent': 'データエージェントID',
-                              'continued': '既存API会話の継続', 'request_messages': '送信メッセージ数',
-                              'request_chars': '送信文字数', 'context_sha256': '登録コンテキストのSHA256',
-                              'prepare_seconds': '準備時間（秒）', 'chat_seconds': 'ストリーム受信時間（秒）',
-                              'job_lookup_seconds': 'ジョブ情報取得時間（秒）', 'seconds': '呼び出し全体時間（秒）',
-                              'stream_completed': 'ストリーム完了', 'status': '状態', 'exception': 'エラー'}
-                    st.json({label: call[key] for key, label in labels.items() if key in call}, expanded=False)
-            jobs = [e for e in events if e.get('event') == 'analytics_query_job']
-            if jobs:
-                with st.expander('BigQueryジョブ（取得済み情報）'):
-                    st.dataframe(pd.DataFrame([{
-                        'ジョブID': j.get('job', {}).get('job_id'), 'リージョン': j.get('job', {}).get('location'),
-                        '開始日時': j.get('started_at'), '終了日時': j.get('ended_at'), '実行秒': j.get('seconds'),
-                        '処理バイト数': j.get('processed_bytes'), '課金対象バイト数': j.get('billed_bytes'),
-                        'キャッシュヒット': j.get('cache_hit'), '過去ジョブ参照': j.get('reused_job', False),
-                    } for j in jobs]), hide_index=True)
-                    st.caption('取得できたジョブのみです。全実行ジョブの網羅は保証しません。空欄は未取得です。')
-            sqls = []
-            for system in analytics_messages:
-                candidates = [system.get('data', {}).get('generated_sql', '')]
-                if system.get('text', {}).get('text_type') in ('THOUGHT', 'PROGRESS'):
-                    candidates += system['text'].get('parts', [])
-                for sql in candidates:
-                    if sql.strip().upper().startswith(('SELECT', 'WITH')) and sql not in sqls:
-                        sqls.append(sql)
-            if sqls:
-                with st.expander('分析APIのSQL（受信記録）'):
-                    for sql in sqls:
-                        st.code(sql, language='sql')
-                    st.caption('APIから届いたSQLです。実行説明と構造化された結果・ジョブの件数が一致しない場合があります。')
-            with st.expander('分析APIの受信イベント（SQL・結果・分析コード）'):
-                st.json(analytics_messages, expanded=False)
-        if any(event.get("sent_tool_results") for event in events):
-            with st.expander("ツール結果の送信記録"):
-                receipts = []
-                for call_index, event in enumerate([e for e in events if e.get("event") == "llm_call"], 1):
-                    for item in event.get("wire_tool_results", event.get("sent_tool_results", [])):
-                        receipts.append({"AI呼び出し": call_index, "ツール": item.get("tool"),
-                                         "結果参照": item.get("result_ref") or item.get("result_id"),
-                                         "送信形式": item.get("wire_type"), "送信照合": event.get("wire_results_verified"),
-                                         "結果のSHA-256": item.get("payload_sha256"), "CSVのSHA-256": item.get("csv_sha256")})
-                st.dataframe(pd.DataFrame(receipts), hide_index=True)
-                st.caption("元のツール結果と送信JSONを照合します。本文や認証ヘッダーはこの記録に保存しません。")
-        summary = message.get("execution_summary") or {}
-        if summary.get('analytics_context'):
-            with st.expander('登録した指示・テーブル定義・会話参照'):
-                st.json(summary['analytics_context'], expanded=False)
-                st.caption('アプリが登録した情報です。モデルが今回参照した内部入力や圧縮内容を表すものではありません。')
-        elif summary:
-            with st.expander("引き継ぎ要約"):
-                if summary.get("execution_note"):
-                    st.write("実行状態の要約", summary["execution_note"])
-                if summary.get("summary"):
-                    st.write("今回の要約", summary["summary"])
-                if summary.get("conversation_summary"):
-                    st.write("会話全体の要約", summary["conversation_summary"])
-                note = summary.get("context_note") or {}
-                if summary.get('analytics_context'):
-                    st.json(summary['analytics_context'], expanded=False)
-                if note.get("summary"):
-                    st.write("AIの作業メモ（解釈）", note["summary"])
-                    if note.get("references"):
-                        st.caption("参照結果ID: " + ", ".join(note["references"]))
-                for step in summary.get("steps", []):
-                    st.text(f"{step['tool']}: {step['status']}" + (f" · {step['result_id']}" if step.get('result_id') else ""))
-                    if step.get("error"):
-                        st.text(step["error"])
-                if summary.get("next_action"):
-                    st.write("次の行動", summary["next_action"])
-        for error in message.get("errors") or []:
-            st.text(error)
+        jobs = [event for event in events if event.get("event") == "analytics_query_job"]
+        displayed_sqls = set()
+        matched_jobs = set()
         for idx, run in enumerate(runs):
-            with st.expander(run.purpose or f"クエリ {idx + 1}"):
-                if not (plan.mode == "table" and idx == plan.index):
-                    if run.dataframe.empty:
-                        st.info("このクエリの結果は 0 件でした。")
-                    else:
-                        render_table(run, idx, msg_idx)
-                st.code(run.sql, language="sql")
-                st.caption(f"実行クエリ量: {human_bytes(run.billed_bytes)} · 結果件数: {len(run.dataframe):,} 件")
-                for note in run.notes:
-                    st.caption(f"ℹ️ {note}")
-        for idx, analysis in enumerate(analyses):
-            render_analysis_detail(analysis, idx, msg_idx)
+            with st.expander(f"クエリ {idx + 1}", expanded=True):
+                job = next((job for job in jobs if run.summary.get("job", {}).get("job_id")
+                            and job.get("job", {}).get("job_id") == run.summary["job"]["job_id"]), None)
+                sql = (job.get("sql") if job else None) or run.sql
+                if sql:
+                    st.code(sql, language="sql")
+                    displayed_sqls.add(sql)
+                if job:
+                    matched_jobs.add(job.get("job", {}).get("job_id"))
+                if run.dataframe.empty:
+                    st.info("実行結果: 0 件")
+                else:
+                    st.dataframe(run.dataframe, width="stretch", height=min(400, 60 + len(run.dataframe) * 35))
+                billed_bytes = job.get("billed_bytes") if job else (None if analytics_messages else run.billed_bytes)
+                st.caption("クエリ量: " + (human_bytes(billed_bytes) if billed_bytes is not None else "未取得"))
+        for job in jobs:
+            if job.get("job", {}).get("job_id") in matched_jobs:
+                continue
+            with st.expander("SQL", expanded=True):
+                if job.get("sql"):
+                    st.code(job["sql"], language="sql")
+                    displayed_sqls.add(job["sql"])
+                st.caption("実行結果: 未取得")
+                billed_bytes = job.get("billed_bytes")
+                st.caption("クエリ量: " + (human_bytes(billed_bytes) if billed_bytes is not None else "未取得"))
+        for system in analytics_messages:
+            sql = system.get("data", {}).get("generated_sql")
+            if sql and sql not in displayed_sqls:
+                with st.expander("SQL（受信記録）", expanded=True):
+                    st.code(sql, language="sql")
+                    st.caption("実行結果: 対応未確認")
+                    st.caption("クエリ量: 未取得")
+                displayed_sqls.add(sql)
 
 
 ANALYSIS_LABELS = {
