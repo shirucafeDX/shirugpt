@@ -28,7 +28,17 @@ SQL・結果の取得範囲と今後の改善案は[透明性・説明可能性]
 
 設計・移行条件・制約は[Conversational Analytics方式](docs/conversational-analytics.md)を参照してください。
 
-## 起動
+## ローカルでの起動方法
+
+セットアップ済みの場合は、リポジトリのルートで実行します。
+
+```bash
+.venv/bin/python -m streamlit run app.py
+```
+
+ブラウザで `http://localhost:8501` を開いて動作を確認します。
+
+### 初回セットアップ
 
 ```bash
 python3 -m venv .venv
@@ -42,7 +52,7 @@ cp .env.example .env
 ```bash
 gcloud auth application-default login
 gcloud auth application-default set-quota-project <プロジェクトID>
-.venv/bin/streamlit run app.py --server.address 127.0.0.1
+.venv/bin/python -m streamlit run app.py
 ```
 
 ```dotenv
@@ -51,6 +61,12 @@ ANALYTICS_LOCATION=global
 ANALYTICS_TABLES=*
 ANALYTICS_TIMEOUT_SECONDS=300
 ```
+
+## Streamlit Cloudでの公開方法
+
+1. 動作確認した変更を `dev` から `main` ブランチにマージします。
+2. `main` ブランチをGitHubへpushします。
+3. Streamlit Community Cloudで、`main` を公開元に設定したアプリのメニューから **Reboot** を実行します。
 
 ## 制約と検証
 
