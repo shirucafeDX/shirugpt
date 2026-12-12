@@ -146,17 +146,24 @@ if last.get('clarification') and not last['clarification']['answered']:
 
 class ClarificationUITests(unittest.TestCase):
     def choices(self, app):
-        return [b for b in app.button if b.key and '_option_' in b.key]
+        return list(app.radio) + list(app.checkbox)
 
     def selected(self, app):
-        return [b.label.split('. ', 1)[1] for b in self.choices(app) if b.proto.type == 'primary']
+        if app.radio:
+            return [app.radio[0].value] if app.radio[0].value is not None else []
+        return [c.label.split('. ', 1)[1] for c in app.checkbox if c.value]
 
     def choose(self, app, number):
-        self.choices(app)[number - 1].click().run()
+        if app.radio:
+            options = app.session_state.messages[-1]['clarification']['options']
+            app.radio[0].set_value(options[number - 1]).run()
+        else:
+            checkbox = app.checkbox[number - 1]
+            checkbox.set_value(not checkbox.value).run()
         self.assertFalse(app.exception)
 
     def submit(self, app):
-        next(b for b in app.button if b.label == '回答して続ける').click().run()
+        next(b for b in app.button if b.label == '回答').click().run()
         self.assertFalse(app.exception)
 
     def open(self, selection_mode='single'):
@@ -167,10 +174,14 @@ class ClarificationUITests(unittest.TestCase):
         self.assertEqual(self.selected(app), [])
         return app
 
-    def test_number_shortcuts_are_assigned_to_choices(self):
+    def test_single_uses_radio_and_multi_uses_checkboxes(self):
         app = self.open()
-        self.assertEqual([b.label for b in self.choices(app)], ['1. 今月と先月', '2. 今年と昨年'])
-        self.assertEqual([b.proto.shortcut for b in self.choices(app)], ['', ''])
+        self.assertEqual(app.radio[0].options, ['1. 今月と先月', '2. 今年と昨年'])
+        self.assertEqual(len(app.checkbox), 0)
+        self.assertEqual(app.text_area[0].label, 'その他')
+        app = self.open('multi')
+        self.assertEqual(len(app.radio), 0)
+        self.assertEqual([c.label for c in app.checkbox], ['1. 今月と先月', '2. 今年と昨年'])
 
     def test_selection_and_supplement_continue_analysis_and_preserve_original_request(self):
         app = self.open()
@@ -217,7 +228,7 @@ class ClarificationUITests(unittest.TestCase):
         self.assertEqual(self.selected(app), ['今月と先月'])
         self.choose(app, 2)
         self.assertEqual(self.selected(app), ['今年と昨年'])
-        self.choose(app, 2)
+        app.radio[0].set_value(None).run()
         self.assertEqual(self.selected(app), [])
         self.submit(app)
         self.assertEqual(len(app.warning), 1)

@@ -961,21 +961,33 @@ def render_clarification(
     selected = st.session_state.get(choice_key, [])
     with st.container(border=True, key=panel_key):
         st.markdown("選択肢から回答（複数選択可）" if selection_mode == "multi" else "選択肢から回答（1つ選択）")
-        with st.container(horizontal=True):
-            for index, option in enumerate(message["clarification"]["options"], start=1):
-                st.button(
-                    f"{index}. {option}", key=f"{prefix}_option_{index}",
-                    type="primary" if option in selected else "secondary",
-                    disabled=blocked,
-                    on_click=toggle_clarification_choice,
-                    args=(choice_key, option, selection_mode),
-                )
-        st.caption("数字キーで選択、↑↓で移動。単回答は数字またはEnterで即送信、複数回答は数字で選択・解除してEnterで送信します。文字入力中は選択されません。")
+        options = message["clarification"]["options"]
+        keyboard_selection = (not blocked and isinstance(intent, dict)
+                              and intent.get("panel") == panel_key
+                              and isinstance(intent.get("index"), int)
+                              and 0 <= intent["index"] < len(options))
+        if selection_mode == "multi":
+            selected = []
+            for index, option in enumerate(options, start=1):
+                key = f"{prefix}_option_{index}"
+                if keyboard_selection:
+                    st.session_state[key] = option in st.session_state.get(choice_key, [])
+                if st.checkbox(f"{index}. {option}", key=key, disabled=blocked):
+                    selected.append(option)
+        else:
+            key = f"{prefix}_radio"
+            if keyboard_selection:
+                st.session_state[key] = options[intent["index"]]
+            choice = st.radio("選択肢", options, index=None, key=key,
+                              format_func=lambda option: f"{options.index(option) + 1}. {option}",
+                              label_visibility="collapsed", disabled=blocked)
+            selected = [choice] if choice is not None else []
+        st.session_state[choice_key] = selected
         free_text = st.text_area(
-            "自由記述・補足（選択せずに入力することもできます）", disabled=blocked,
+            "その他", disabled=blocked,
             key=f"{prefix}_free_text",
         )
-        submitted = st.button("回答して続ける", type="primary", disabled=blocked, key=f"{prefix}_submit")
+        submitted = st.button("回答", type="primary", disabled=blocked, key=f"{prefix}_submit")
     if not (submitted or keyboard_submit) or blocked:
         return
     free_text = free_text.strip()
