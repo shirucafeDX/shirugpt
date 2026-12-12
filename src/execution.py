@@ -74,6 +74,7 @@ class BackgroundTurn:
         self.control = ExecutionControl()
         self.done = Event()
         self.message = "質問に合う調べ方を考えています…"
+        self.answer = ""
         self.result: Any = None
         self.error: Exception | None = None
         self._thread = Thread(target=self._run, args=(agent, contents, ctx), daemon=True)
@@ -84,6 +85,10 @@ class BackgroundTurn:
     def progress(self, message):
         self.control.check()
         self.message = message
+
+    def receive_answer(self, text):
+        self.control.check()
+        self.answer = text
 
     def _run(self, agent, contents, ctx):
         original_tools = getattr(ctx, "tools", None)
@@ -96,7 +101,10 @@ class BackgroundTurn:
                 ctx.tools = BigQueryTools(
                     ctx.settings, client=original_tools.client, execution_control=self.control,
                 )
-            self.result = agent.run(contents, ctx, on_progress=self.progress)
+            callbacks = {"on_progress": self.progress}
+            if getattr(agent, "supports_answer_stream", False) is True:
+                callbacks["on_answer"] = self.receive_answer
+            self.result = agent.run(contents, ctx, **callbacks)
         except Exception as exc:
             self.error = exc
         finally:

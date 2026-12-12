@@ -847,8 +847,14 @@ def process_turn(agent: GeminiAgent, ctx: ToolContext) -> None:
             disabled=task.done.is_set() or task.control.stopped.is_set(),
         )
         render_prompt_input(ctx, running=True)
+        answer_placeholder = st.empty()
+        displayed_answer = ""
         with st.status("質問に合う調べ方を考えています…", expanded=False) as status:
             while not task.done.wait(timeout=0.2):
+                partial = getattr(task, "answer", "")
+                if isinstance(partial, str) and partial != displayed_answer:
+                    answer_placeholder.markdown(partial)
+                    displayed_answer = partial
                 # このUI更新でStreamlitに制御を返し、停止クリックによる再実行を受ける。
                 status.update(label="停止しています…（実行中のリクエストの終了を待っています）" if task.control.stopped.is_set() else task.message)
             status.update(label=task.message)

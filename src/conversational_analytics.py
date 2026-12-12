@@ -78,6 +78,8 @@ def build_agent(settings):
 
 
 class ConversationalAnalyticsAgent:
+    supports_answer_stream = True
+
     def __init__(self, settings, *, agent_client=None, chat_client=None):
         self.settings = settings
         location = settings.analytics_location
@@ -188,7 +190,7 @@ class ConversationalAnalyticsAgent:
             state['native_logging_status'] = 'not_confirmed'
             state['native_logging_error'] = technical_detail(exc)
 
-    def run(self, contents, ctx, on_progress=None):
+    def run(self, contents, ctx, on_progress=None, on_answer=None):
         if ctx.execution_control:
             ctx.execution_control.check()
         started = time.monotonic()
@@ -231,6 +233,10 @@ class ConversationalAnalyticsAgent:
                 text_message = system.get('text', {})
                 if text_message.get('text_type') == 'FINAL_RESPONSE':
                     final.extend(text_message.get('parts', []))
+                    partial = '\n'.join(final).strip()
+                    # 確認質問の構造化JSONは、完成後に選択フォームへ変換する。
+                    if on_answer and partial and not partial.startswith(('{', '```json')):
+                        on_answer(partial)
                 if on_progress and text_message.get('text_type') in ('PROGRESS', 'THOUGHT'):
                     on_progress('分析APIがデータを確認しています…')
                 self._result(system, ctx, state)

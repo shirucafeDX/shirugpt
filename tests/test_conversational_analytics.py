@@ -60,6 +60,34 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(result.options, ['京都大学前店', '東京大学前店'])
         self.assertEqual(result.selection_mode, 'single')
 
+    def test_answer_is_published_before_stream_finishes(self):
+        received = []
+
+        def stream():
+            yield message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['前半']}})
+            self.assertEqual(received, ['前半'])
+            yield message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['後半']}})
+            self.assertEqual(received, ['前半', '前半\n後半'])
+            yield message({'group_id': 1, 'data': {'generated_sql': 'SELECT 1'}})
+
+        self.ctx.start_turn()
+        self.chat.chat.return_value = stream()
+        result = self.backend.run(self.contents, self.ctx, on_answer=received.append)
+        self.assertEqual(result.text, '前半\n後半')
+        self.assertTrue(self.ctx.turn_events[0]['stream_completed'])
+
+    def test_clarification_json_is_not_streamed_as_answer(self):
+        received = []
+        self.ctx.start_turn()
+        self.chat.chat.return_value = iter([
+            message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['{"type":"clarification",']}}),
+            message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': [
+                '"question":"対象は？","options":["A","B"],"selection_mode":"single"}']}}),
+        ])
+        result = self.backend.run(self.contents, self.ctx, on_answer=received.append)
+        self.assertIsInstance(result, ClarificationResult)
+        self.assertEqual(received, [])
+
     def test_confirmed_table_only_and_python_enabled_in_created_agent(self):
         self.agents.get_data_agent.side_effect = NotFound('missing')
         self.run_turn([message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['回答']}})])
