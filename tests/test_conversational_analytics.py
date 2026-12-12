@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timezone, timedelta
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from google.api_core.exceptions import NotFound
 from google.cloud import geminidataanalytics as ca
@@ -113,6 +113,32 @@ class AnalyticsTests(unittest.TestCase):
         restored.append(types.Content(role='user', parts=[types.Part.from_text(text='復元後の質問')]))
         self.chat.chat.return_value = iter([message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['続き']}})])
         self.backend.run(restored, new)
+        self.chat.create_conversation.assert_called_once()
+
+    def test_prompt_update_after_restore_preserves_original_api_conversation(self):
+        self.run_turn([message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['回答']}})])
+        original = dict(self.ctx.analytics_state)
+        new = ToolContext(tools=self.tools, settings=self.settings, usage_logger=Mock())
+        _, restored, _ = unpack(pack([], self.contents, self.ctx, None), new)
+        new.start_turn()
+        restored.append(types.Content(role='user', parts=[types.Part.from_text(text='学年ごとでは')]))
+        self.chat.chat.return_value = iter([message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['継続']}})])
+        with patch('src.conversational_analytics.INSTRUCTION', INSTRUCTION + '\n新しい表示ルール'):
+            self.backend.run(restored, new)
+        self.chat.create_conversation.assert_called_once()
+        self.assertEqual(self.chat.chat.call_args.kwargs['request'].conversation_reference.conversation, original['conversation'])
+        self.assertEqual(new.analytics_state['context_sha256'], original['context_sha256'])
+        self.assertEqual(new.analytics_state['instruction'], original['instruction'])
+
+    def test_changed_table_scope_does_not_silently_discard_history(self):
+        self.run_turn([message({'text': {'text_type': 'FINAL_RESPONSE', 'parts': ['回答']}})])
+        original = self.ctx.analytics_state['conversation']
+        self.backend.settings = replace(self.settings, analytics_tables=('another',))
+        self.ctx.listing_cache.clear()
+        self.tools.list_tables.return_value = {'tables': [{'table': 'another'}]}
+        with self.assertRaisesRegex(BQToolError, '新しいチャット'):
+            self.run_turn([])
+        self.assertEqual(self.ctx.analytics_state['conversation'], original)
         self.chat.create_conversation.assert_called_once()
 
     def test_partial_stream_without_final_response_fails_instead_of_success(self):

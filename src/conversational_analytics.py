@@ -128,9 +128,23 @@ class ConversationalAnalyticsAgent:
         digest = hashlib.sha256(ca.Context.to_json(context, sort_keys=True).encode()).hexdigest()
         digest = hashlib.sha256((self.parent + digest).encode()).hexdigest()
         state = ctx.analytics_state
-        if state.get('context_sha256') == digest and state.get('conversation'):
-            state.setdefault('authored_context', ca.Context.to_dict(context, use_integers_for_enums=False,
-                                                                  always_print_fields_with_no_presence=False))
+        authored = ca.Context.to_dict(context, use_integers_for_enums=False,
+                                      always_print_fields_with_no_presence=False)
+        if state.get('conversation'):
+            # Prompt updates must not silently replace a managed conversation.
+            previous = state.get('authored_context')
+            if not previous and state.get('context_sha256') == digest:
+                previous = authored
+                state['authored_context'] = authored
+
+            def tables(value):
+                refs = value.get('datasource_references', {}).get('bq', {}).get('table_references', [])
+                return {(r.get('project_id'), r.get('dataset_id'), r.get('table_id')) for r in refs}
+
+            if (not previous or not state['conversation'].startswith(self.parent + '/conversations/')
+                    or tables(previous) != tables(authored)
+                    or previous.get('options') != authored.get('options')):
+                raise BQToolError('接続先・対象テーブルまたは実行設定が変更されています。履歴を保つため自動切り替えは行いません。新しいチャットで開始してください。')
             self._ensure_logging(state)
             return state
         agent_id = 'shirugpt-' + digest[:24]
