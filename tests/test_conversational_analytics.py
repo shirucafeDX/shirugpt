@@ -235,8 +235,8 @@ render_results({'question':'その12件を表で示してください。','execu
         self.assertEqual(len(app.dataframe[0].value), 12)
         self.assertIn('company', app.dataframe[0].value.columns)
         self.assertIn('company', app.expander[0].dataframe[0].value.columns)
-        self.assertTrue(app.expander[0].proto.expanded)
-        self.assertTrue(app.expander[1].proto.expanded)
+        self.assertFalse(app.expander[0].proto.expanded)
+        self.assertFalse(app.expander[1].proto.expanded)
         self.assertFalse(any('課金対象' in c.value for c in app.caption))
 
 

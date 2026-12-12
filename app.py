@@ -582,14 +582,14 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
         shown.add(plan.signature)
 
     # 回答に使った結果と途中結果を、必要なときだけ確認できるようにする。
-    with st.expander("データ・実行詳細", expanded=True):
+    with st.expander("データ・実行詳細", expanded=False):
         if message.get("turn_id"):
             st.caption(f"ターンID: {message['turn_id']}")
         jobs = [event for event in events if event.get("event") == "analytics_query_job"]
         displayed_sqls = set()
         matched_jobs = set()
         for idx, run in enumerate(runs):
-            with st.expander(f"クエリ {idx + 1}", expanded=True):
+            with st.expander(f"クエリ {idx + 1}", expanded=False):
                 job = next((job for job in jobs if run.summary.get("job", {}).get("job_id")
                             and job.get("job", {}).get("job_id") == run.summary["job"]["job_id"]), None)
                 sql = (job.get("sql") if job else None) or run.sql
@@ -607,7 +607,7 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
         for job in jobs:
             if job.get("job", {}).get("job_id") in matched_jobs:
                 continue
-            with st.expander("SQL", expanded=True):
+            with st.expander("SQL", expanded=False):
                 if job.get("sql"):
                     st.code(job["sql"], language="sql")
                     displayed_sqls.add(job["sql"])
@@ -617,7 +617,7 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
         for system in analytics_messages:
             sql = system.get("data", {}).get("generated_sql")
             if sql and sql not in displayed_sqls:
-                with st.expander("SQL（受信記録）", expanded=True):
+                with st.expander("SQL（受信記録）", expanded=False):
                     st.code(sql, language="sql")
                     st.caption("実行結果: 対応未確認")
                     st.caption("クエリ量: 未取得")
