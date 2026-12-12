@@ -1,5 +1,7 @@
 # 会話コンテキストの圧縮と詳細参照
 
+この文書は`ANALYSIS_BACKEND=gemini`の従来方式についての説明です。現在の既定方式は[Conversational Analytics方式](conversational-analytics.md)を参照してください。
+
 実装は `src/context_memory.py`。アプリに残す原本と、Geminiに送る会話を分けます。
 SQL・取得済みDataFrame・ツール応答・署名付きモデル応答は保存したまま、送信時にだけ短縮します。
 画面の実行詳細、CSV、履歴の復元には原本を使います。

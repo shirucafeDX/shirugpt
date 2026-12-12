@@ -1,5 +1,7 @@
 # 表データの段階的分析
 
+この文書は`ANALYSIS_BACKEND=gemini`の従来方式についての説明です。現在の既定方式は[Conversational Analytics方式](conversational-analytics.md)を参照してください。
+
 > Do not move data to the LLM when computation can be moved to the data.
 
 Geminiは分析方法の選択・解釈・説明を担当し、SQL/Pythonは抽出・集計・数値計算を担当します。

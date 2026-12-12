@@ -3,7 +3,7 @@
 ## 現在の既定方式
 
 最小構成はConversational Analytics APIです。`geminidataanalytics.googleapis.com`を有効化し、データエージェント・会話の作成と利用、対象BigQueryテーブルの参照とジョブ実行の権限を用意します。
-`.env.example`の`ANALYSIS_BACKEND`と`ANALYTICS_*`を確認してください。データセットは`202506`、初期対象テーブルは`来店`です。
+`.env.example`の`ANALYSIS_BACKEND`と`ANALYTICS_*`を確認してください。データセットは`202506`、既定の対象はデータセット内の全テーブル（`ANALYTICS_TABLES=*`）です。
 登録テーブルは認証主体のIAMを置き換えるものではありません。共有公開前には対象データへのアクセス権限を確認してください。
 旧方式のGeminiモデル・思考予算・dry run確認についての説明は`ANALYSIS_BACKEND=gemini`に適用されます。
 新方式の詳細は[Conversational Analytics方式](conversational-analytics.md)を参照してください。
@@ -15,7 +15,7 @@
 初めて使う場合は clone します。
 
 ```bash
-git clone https://github.com/junya34/shirugpt.git
+git clone https://github.com/shirucafeDX/shirugpt.git
 ```
 
 ```bash
@@ -40,18 +40,17 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
+以下の手順は現行方式を中心に説明します。`GEMINI_*`、ローカル分析予算、dry run承認等の設定は旧経路にのみ適用されるものがあります。
+
 ## 3. GCP 側の準備
 
 対象プロジェクトで以下の API を有効化してください。
 
 ```bash
-gcloud services enable bigquery.googleapis.com aiplatform.googleapis.com --project <プロジェクトID>
+gcloud services enable geminidataanalytics.googleapis.com cloudaicompanion.googleapis.com bigquery.googleapis.com --project <プロジェクトID>
 ```
 
-> **API 名称について**: Gemini 呼び出しに使う API は、GCP コンソール上では
-> **Agent Platform API**（旧 Vertex AI API）と表示されます。サービス名は
-> `aiplatform.googleapis.com` のままなので、上記コマンドはそのまま使えます。
-> 有効化直後は反映に数分かかることがあります。
+旧方式または参考CountTokensを使う場合は、追加で`aiplatform.googleapis.com`を有効化します。現行方式の必要APIと権限は[公式セットアップ](https://docs.cloud.google.com/gemini/data-agents/conversational-analytics-api/enable-the-api)でも確認してください。
 
 実行者に必要なロール:
 
@@ -59,7 +58,10 @@ gcloud services enable bigquery.googleapis.com aiplatform.googleapis.com --proje
 |---|---|
 | BigQuery のデータ読み取り | `roles/bigquery.dataViewer` |
 | クエリジョブの実行 | `roles/bigquery.jobUser` |
-| Gemini の呼び出し | `roles/aiplatform.user`（Vertex AI ユーザー） |
+| データエージェントの作成 | `roles/geminidataanalytics.dataAgentCreator` |
+| 状態を保持した会話の利用 | `roles/cloudaicompanion.user` |
+| エージェントの利用・管理 | 操作に応じたGemini Data Analyticsロール。ログ設定の更新は`roles/geminidataanalytics.dataAgentEditor`等 |
+| 旧Gemini・参考CountTokensの呼び出し | 旧経路に必要なVertex AI等の権限を別途設定 |
 | 利用ログの記録（任意） | ログ用データセットに `roles/bigquery.dataEditor` |
 
 ### 利用ログを使う場合（任意）
@@ -70,8 +72,8 @@ BigQuery に記録され、管理者ページ（`ADMIN_EMAILS` のメールの�
 アプリは従来どおり動作します。
 
 管理者ページの「使用制限」タブから、利用者ごとに**月間の使用金額（USD）の
-上限**（Gemini トークン代 + BigQuery クエリ代の合計）を設定できます
-（個別編集・全員への一括適用の両方に対応）。
+上限**を設定できます（個別編集・全員への一括適用の両方に対応）。
+集計は旧Geminiのトークン代と取得済みBigQueryクエリ代であり、現行分析APIのAI費用は未統合です。総費用の上限保証には使えません。
 未設定の利用者には既定値（`$1.00`、`src/config.py` の
 `DEFAULT_MONTHLY_LIMIT_USD`）が適用されます。上限に達すると、その回答は
 最後まで完了した上で、次の質問からブロックされます（毎月1日 0:00 JST に
@@ -189,7 +191,7 @@ Drive フォルダの共有範囲を個別に管理する必要はありませ�
 `credentials/` と `*-key.json` などは `.gitignore` 済みです。
 起動時にも「鍵ファイルが git 管理外になっているか」を `git check-ignore` で
 自動チェックし、除外されていない場合は画面上に警告を表示します。
-**鍵ファイルはリポジトリにコミットしないでください。** 公開リポジトリのため、
+**鍵ファイルはリポジトリにコミットしないでください。** 公開範囲にかかわらず、
 `git status` で `credentials/` が追跡対象に出てこないことを起動前に確認してください。
 
 ### なぜ ADC を推奨するのか
@@ -202,8 +204,7 @@ Drive フォルダの共有範囲を個別に管理する必要はありませ�
 | 適する場面 | ローカル開発 | サーバー運用（ただし本来は鍵なしの SA アタッチが最善） |
 
 鍵ファイルは「持ち出せる資産」になるため、`.gitignore` 漏れ・チャット共有・
-バックアップ経由での流出が事故の典型です。**公開リポジトリを使う本プロジェクトでは
-ADC のほうがリスクがはるかに小さくなります。**
+バックアップ経由で流出する可能性があります。ローカル開発では、持ち出し可能な秘密鍵ファイルを増やさないADCを推奨します。
 
 ## 5. `.env` の作成
 
@@ -215,11 +216,17 @@ cp .env.example .env
 |---|---|---|
 | `GOOGLE_APPLICATION_CREDENTIALS` | （空） | SA キーのパス（`credentials/gcp-secret-key.json` 等）。空なら ADC を使用 |
 | `GCP_PROJECT_ID` | — | 対象 GCP プロジェクト ID（必須） |
+| `ANALYSIS_BACKEND` | `conversational_analytics` | 旧方式は`gemini` |
+| `ANALYTICS_LOCATION` | `global` | 分析APIのリソース・エンドポイントのロケーション |
+| `ANALYTICS_TABLES` | `*` | 既定データセット内の全テーブル。個別指定はカンマ区切り |
+| `ANALYTICS_TIMEOUT_SECONDS` | `300` | 分析APIの呼び出しタイムアウト（1〜600秒） |
+| `ANALYTICS_TRACE_DATASET` | `shirugpt_analytics_logs` | ネイティブログ専用データセット。分析対象とは分離 |
+| `ANALYTICS_TRACE_TABLE` | `agent_events` | ネイティブログのテーブル名。設定だけで記録成功は保証されない |
 | `BQ_LOCATION` | （空） | データセットのロケーション（例 `US`, `asia-northeast1`）。空なら自動 |
 | `BQ_DEFAULT_DATASET` | `202506` | 既定のデータセット |
 | `BQ_ALLOWED_DATASETS` | `202506` | **アクセスを許可するデータセットの allowlist**（カンマ区切り） |
 | `VERTEX_LOCATION` | `global` | Gemini 3.8 Flashは `global` / `us` / `eu` に対応 |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | 使用モデル |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | 旧Gemini経路・参考CountTokensのモデル。分析APIの内部モデル指定ではない |
 | `GEMINI_API` | `interactions` | 状態IDで継続するAPI。旧方式は `generate_content` |
 | `GEMINI_STATE_MAX_INPUT_TOKENS` | `32000` | 実入力＋直前出力＋次の差分の概算が80%に達したら要点から新状態へ引き継ぐ |
 | `GEMINI_REQUEST_TIMEOUT_SECONDS` | `120` | Interactions APIの接続・読み取りの待機上限（秒）。ストリーミング受信が続けば総時間は超える。受信開始前の429のみ最大3回再試行 |

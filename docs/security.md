@@ -54,27 +54,12 @@
 
 ## Gemini に送ったデータの扱い
 
-このアプリは Gemini を **Vertex AI（Gemini Enterprise Agent Platform）経由**で
-呼び出しています（[src/agent.py](../src/agent.py) の `genai.Client(vertexai=True, ...)`）。
-これは一般消費者向けの Gemini アプリ（gemini.google.com）とは別の提供形態で、
-データの扱いに関する保証が異なります。
+現行方式はConversational Analytics API（`src/conversational_analytics.py`）、旧方式は`src/agent.py`からGeminiを呼び出します。旧経路の要約返却やSQL検査を、現行サービス内部の処理にそのまま適用できるとは扱いません。Googleへの送信には質問・登録指示・テーブル定義等があり、サービス内部の履歴選択・処理全体はアプリから確認できません。
 
-Google Cloud の公式ドキュメントには次のように明記されています。
+Google Cloudの[データガバナンス説明](https://docs.cloud.google.com/gemini/docs/discover/data-governance)はプロンプトや応答をモデル学習に使わないとしています。保存されないことを意味する説明ではありません。利用するサービス・契約に適用される保持・処理条件を確認してください。アプリ自身も質問・応答・結果をCloud StorageやBigQueryに記録します。
 
-> Gemini doesn't use your prompts or its responses as data to train its models.
-> （Gemini はプロンプトや応答をモデルの学習データとして使用しません）
+現行分析APIの実行主体にログデータセットを読む権限があると、登録対象から除外するだけではアクセス防止になりません。分析専用の最小権限の実行主体、またはデータと管理ログを分離する構成を検討してください。現状の共通認証主体が自動的に権限分離されているという意味ではありません。
 
-つまり、このアプリが Gemini に送る内容 — ユーザーの質問文、テーブルのスキーマ、
-クエリ結果の要約（[docs/architecture.md](architecture.md) の 4 節「Gemini 境界を越えるものを絞る」で
-説明した要約データ）— は、Google 側のモデルの学習には使われません。
-
-ただし、これは「Gemini に送った内容がどこにも残らない」という意味ではありません。
-不正利用防止のための一時的なログ保持など、別目的でのデータ処理は行われる場合があります。
-正確な保持期間・処理内容は、利用中の Google Cloud の契約条件と最新のデータガバナンス
-ドキュメントを直接ご確認ください。
-
-Sources:
-- [How Gemini for Google Cloud uses your data | Google Cloud Documentation](https://docs.cloud.google.com/gemini/docs/discover/data-governance)
 # チャット履歴の保存
 
 `CHAT_HISTORY_BUCKET` の非公開バケットへ、認証済み本人の会話を保存します。
@@ -86,5 +71,7 @@ Sources:
 履歴ストアは Gemini のツールとして公開しません。保存形式は JSON と Parquet の ZIP
 で、pickle は使いません。Gemini に渡す会話文脈と UI 専用の結果データの分離を維持し、
 生の結果全件を会話復元に伴って Gemini に送信しません。アクセス対象データセット・
-プロジェクト・モデルが保存時と変わった履歴は再開を拒否します。
+プロジェクトが保存時と変わった履歴は再開を拒否します。旧Gemini経路のモデル変更時は会話を再構成し、分析方式変更時は旧履歴を表示用に復元します。
 オブジェクトの世代番号による条件付き更新・削除で、他タブでの変更を上書きしません。
+
+URLの`conversation`は本人の保存履歴を指すIDで、閲覧権限を付与するトークンではありません。他アカウントではその本人の保存領域を検索し、復元できなければ入力を停止します。

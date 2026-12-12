@@ -10,13 +10,11 @@ Conversational Analytics方式では`analytics_call`イベントにSQL・結果�
 
 `src/usage_log.py`（`UsageLogger`）が利用者ごとのトークン量・クエリ量を BigQuery に
 記録します。このテーブルには**全利用者の使用量**が入るため、Gemini から見えると
-他人の利用状況が自然言語質問経由で漏れます。防御は 3 重です。
+他人の利用状況が自然言語質問経由で漏れます。分析対象と管理ログを分離します。
 
-1. `BQ_LOG_DATASET` は `BQ_ALLOWED_DATASETS` に**含めない**。
-   `list_tables` は allowlist を列挙するだけなので、Gemini には名前すら見えない
-2. 仮に名前を推測されても `sql_guard` が allowlist 外の参照を拒否する
-3. 混入は `config.load_settings()` が**起動時に `ConfigError` で落とす**
-   （運用ミスがサイレントな漏洩ではなく、デプロイ時の失敗になる）
+1. `BQ_LOG_DATASET`と`ANALYTICS_TRACE_DATASET`を分析対象のallowlistに含めません。混入は起動時に拒否します。
+2. 旧Gemini経路では`sql_guard`がallowlist外のSQLを拒否します。
+3. 現行分析APIの内部SQLにはアプリの`sql_guard`は介入しません。実際のアクセス境界はIAMで管理します。登録対象からログを外しただけで読み取り不能になるとは保証しません。
 
 **`BQ_LOG_DATASET` を allowlist に足す変更を入れてはいけません。**
 
@@ -40,8 +38,7 @@ Streamlit 1.42 以降、Community Cloud の閲覧者制限（Private + 許可メ
 利用者ごとの月間 USD 上限（既定 `DEFAULT_MONTHLY_LIMIT_USD`、`src/config.py`）を
 `user_limits` / `user_limits_staging` テーブルで管理します。両方とも
 `BQ_LOG_DATASET`（`log_dataset`）の中に置くので、上記の Gemini 境界の防御
-（allowlist から除外・`sql_guard` の拒否・起動時ガード）が**追加のコード無しで
-そのまま適用**されます。
+（allowlistから除外・起動時ガード）を適用します。`sql_guard`による拒否は旧経路のみで、現行分析APIにはIAMの制御が必要です。
 
 ### `weekly_limit_usd` という列名について
 
@@ -70,7 +67,7 @@ insert を一切行わないので、ストリーミングバッファ直後の 
 
 ### 集計対象
 
-Gemini トークン代 + BigQuery クエリ代の合計です。`MonthlyUsage.cost_usd()`
+旧Geminiのトークン代と、取得・記録できたBigQueryクエリ代の合計です。現行分析APIのAI費用や未取得のジョブ費用は含みません。`MonthlyUsage.cost_usd()`
 （`usage_log.py`）が両方を合算します。
 
 ### ブロック判定はセッション内カウンタとのハイブリッド

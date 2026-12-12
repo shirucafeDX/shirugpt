@@ -18,9 +18,13 @@ flowchart LR
 - 既定データセットは`202506`。既定では実在する全テーブルを対象にし、`ANALYTICS_TABLES`で個別指定もできます。
 - 実在テーブルと列をアプリで確認し、列の業務定義と短い回答方針を登録します。
 - 通常は新しい質問だけを送信。旧方式のツール一覧、`select_tools`、`finish_answer`、`context_note`は使用しません。
-- SQL・取得結果・ジョブID・グラフ・公開された分析イベントを保存し、「データ・実行詳細」で確認できます。
+- SQL・取得結果・ジョブ情報・公開イベントを保存します。「データ・実行詳細」はターンID・SQL・実行結果・クエリ量のみを展開表示します。回答本文は受信した内容から逐次表示します。
 - Cloud Storageを設定すれば、本人の会話を保存・復元できます。復元後も同じAPI会話IDで継続します。
-- 回答ごとの費用概算を表示し、回答後60秒間は5秒おきに更新します。BigQueryジョブと、取得可能なネイティブ使用量ログから算出します。未取得は0とみなしません。[費用計測の設定・制約](docs/analytics-costs.md)を参照してください。
+- 回答ごとの費用表示・自動再取得は削除済みです。費用計算の内部処理と現時点の制約は[費用計測](docs/analytics-costs.md)を参照してください。
+- 選択式の確認質問（単一・複数選択と自由記述）、Markdown表、APIが返したグラフ、回答本文のコピーに対応します。コピーはMarkdown記号を含むテキストで、別表示の表・グラフは含みません。
+- 保存済み会話のIDをURLに保持し、再接続時に本人の保存領域から復元します。復元失敗時は質問送信を止めます。リンクを渡しても他アカウントに閲覧権限は付与されません。
+
+SQL・結果の取得範囲と今後の改善案は[透明性・説明可能性](docs/analytics-transparency.md)を参照してください。
 
 設計・移行条件・制約は[Conversational Analytics方式](docs/conversational-analytics.md)を参照してください。
 
@@ -44,7 +48,7 @@ gcloud auth application-default set-quota-project <プロジェクトID>
 ```dotenv
 ANALYSIS_BACKEND=conversational_analytics
 ANALYTICS_LOCATION=global
-ANALYTICS_TABLES=来店
+ANALYTICS_TABLES=*
 ANALYTICS_TIMEOUT_SECONDS=300
 ```
 
