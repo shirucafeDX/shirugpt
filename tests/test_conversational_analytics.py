@@ -231,7 +231,7 @@ events = [
     *[{'event':'analytics_message','message':{'system_message':{'data':{'generated_sql':sql}}}}
       for sql in [received, 'SELECT 2 AS other']],
 ]
-run = QueryRun(received,received,0,0,pd.DataFrame({'month':[1]}),{'job':{'job_id':'j1'}})
+run = QueryRun(received,received,0,0,pd.DataFrame({'month':[1]}),{'job':{'job_id':'j1'}}, purpose='月別の来店数')
 render_results({'turn_id':'test','execution_events':events,'runs':[run]},0,set())
 '''
         app = AppTest.from_string(source).run(timeout=20)
@@ -239,6 +239,7 @@ render_results({'turn_id':'test','execution_events':events,'runs':[run]},0,set()
         self.assertEqual(len(app.code), 2)
         self.assertIn('1 AS month', app.code[0].value)
         self.assertEqual(app.code[1].value, 'SELECT 2 AS other')
+        self.assertEqual(app.expander[1].label, '月別の来店数')
 
     def test_managed_table_request_displays_rows_before_execution_details(self):
         from streamlit.testing.v1 import AppTest
@@ -259,6 +260,7 @@ render_results({'question':'その12件を表で示してください。','execu
         self.assertIn('company', app.expander[0].dataframe[0].value.columns)
         self.assertFalse(app.expander[0].proto.expanded)
         self.assertFalse(app.expander[1].proto.expanded)
+        self.assertEqual(app.expander[1].label, 'クエリ 1')
         self.assertFalse(any('課金対象' in c.value for c in app.caption))
 
 

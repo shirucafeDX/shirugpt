@@ -597,7 +597,7 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
         displayed_sqls = set()
         matched_jobs = set()
         for idx, run in enumerate(runs):
-            with st.expander(f"クエリ {idx + 1}", expanded=False):
+            with st.expander(run.purpose or f"クエリ {idx + 1}", expanded=False):
                 job = next((job for job in jobs if run.summary.get("job", {}).get("job_id")
                             and job.get("job", {}).get("job_id") == run.summary["job"]["job_id"]), None)
                 sql = (job.get("sql") if job else None) or run.sql
