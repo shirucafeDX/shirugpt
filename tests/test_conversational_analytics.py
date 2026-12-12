@@ -218,6 +218,28 @@ render_results({'question':'月別推移をグラフにして','execution_events
         self.assertEqual(len(app.get('vega_lite_chart')), 1)
         self.assertTrue(any('未取得' in c.value for c in app.caption))
 
+    def test_duplicate_received_sql_is_hidden_but_different_sql_remains(self):
+        from streamlit.testing.v1 import AppTest
+        source = '''
+import pandas as pd
+from app import render_results
+from src.bq_tools import QueryRun
+received = 'SELECT 1 AS MONTH;'
+executed = 'SELECT\\n  1 AS month;\\n'
+events = [
+    {'event':'analytics_query_job','job':{'job_id':'j1'},'sql':executed,'billed_bytes':10},
+    *[{'event':'analytics_message','message':{'system_message':{'data':{'generated_sql':sql}}}}
+      for sql in [received, 'SELECT 2 AS other']],
+]
+run = QueryRun(received,received,0,0,pd.DataFrame({'month':[1]}),{'job':{'job_id':'j1'}})
+render_results({'turn_id':'test','execution_events':events,'runs':[run]},0,set())
+'''
+        app = AppTest.from_string(source).run(timeout=20)
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.code), 2)
+        self.assertIn('1 AS month', app.code[0].value)
+        self.assertEqual(app.code[1].value, 'SELECT 2 AS other')
+
     def test_managed_table_request_displays_rows_before_execution_details(self):
         from streamlit.testing.v1 import AppTest
         source = '''

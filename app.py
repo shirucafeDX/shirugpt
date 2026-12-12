@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from typing import Any
 
 import pandas as pd
+import sqlglot
 import streamlit as st
 from google.genai import types
 
@@ -552,6 +553,13 @@ def render_chart(df, spec: ChartSpec, key_prefix: str) -> None:
         st.caption(spec.reason)
 
 
+def sql_display_key(sql: str) -> str:
+    try:
+        return sqlglot.parse_one(sql, read="bigquery").sql(dialect="bigquery", normalize=True)
+    except (sqlglot.errors.SqlglotError, TypeError, AttributeError):
+        return sql.strip()
+
+
 def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> None:
     runs = message.get("runs") or []
     analyses = message.get("analyses") or []
@@ -595,7 +603,9 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
                 sql = (job.get("sql") if job else None) or run.sql
                 if sql:
                     st.code(sql, language="sql")
-                    displayed_sqls.add(sql)
+                    displayed_sqls.add(sql_display_key(sql))
+                if run.sql:
+                    displayed_sqls.add(sql_display_key(run.sql))
                 if job:
                     matched_jobs.add(job.get("job", {}).get("job_id"))
                 if run.dataframe.empty:
@@ -610,18 +620,18 @@ def render_results(message: dict[str, Any], msg_idx: int, shown: set[str]) -> No
             with st.expander("SQL", expanded=False):
                 if job.get("sql"):
                     st.code(job["sql"], language="sql")
-                    displayed_sqls.add(job["sql"])
+                    displayed_sqls.add(sql_display_key(job["sql"]))
                 st.caption("実行結果: 未取得")
                 billed_bytes = job.get("billed_bytes")
                 st.caption("クエリ量: " + (human_bytes(billed_bytes) if billed_bytes is not None else "未取得"))
         for system in analytics_messages:
             sql = system.get("data", {}).get("generated_sql")
-            if sql and sql not in displayed_sqls:
+            if sql and sql_display_key(sql) not in displayed_sqls:
                 with st.expander("SQL（受信記録）", expanded=False):
                     st.code(sql, language="sql")
                     st.caption("実行結果: 対応未確認")
                     st.caption("クエリ量: 未取得")
-                displayed_sqls.add(sql)
+                displayed_sqls.add(sql_display_key(sql))
 
 
 ANALYSIS_LABELS = {
