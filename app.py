@@ -1147,7 +1147,7 @@ def render_chat_page(
     user_email: str,
 ) -> None:
     st.title("📊 ShiruGPT")
-    st.caption("SHIRUCAFEデータの分析・課題発見の相談AI")
+    session_caption = st.empty()
     st.markdown("""
 <style>
 [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] :is(h1, h2, h3) {
@@ -1167,6 +1167,7 @@ def render_chat_page(
         st.error(f"⚠️ {leak}")
 
     ctx = init_state(settings, tools, usage_logger, user_email)
+    session_caption.caption(f"セッションID: {ctx.session_id}")
 
     monthly_used_usd = None
     if user_email and settings.logging_enabled:
