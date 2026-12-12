@@ -62,11 +62,16 @@ ANALYTICS_TABLES=*
 ANALYTICS_TIMEOUT_SECONDS=300
 ```
 
-## Streamlit Cloudでの公開方法
+## 開発・公開フロー
 
-1. 動作確認した変更を `dev` から `main` ブランチにマージします。
-2. `main` ブランチをGitHubへpushします。
-3. Streamlit Community Cloudで、`main` を公開元に設定したアプリのメニューから **Reboot** を実行します。
+1. `dev` ブランチで開発します。
+2. [ローカルで起動](#ローカルでの起動方法)し、変更に応じたテストと動作確認を行います。
+3. 変更をコミットし、`dev` ブランチをGitHubへpushします。
+4. 公開時に `dev` を `main` ブランチへマージし、`main` をpushします。
+5. Streamlit Community Cloudで、`main` を公開元に設定したアプリのメニューから **Reboot** を実行し、公開後の動作を確認します。
+6. `dev` ブランチへ戻って開発を続けます。
+
+エージェントの作業ルールは[AGENTS.md](AGENTS.md)、構成・実装上の注意は[CLAUDE.md](CLAUDE.md)を参照してください。
 
 ## 制約と検証
 
